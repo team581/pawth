@@ -41,6 +41,8 @@ jobs:
       - name: Deploy Pawth
         run: |
           pnpm run deploy || {
+            mkdir -p .void
+            echo '{"platform":"cloudflare"}' > .void/project.json
             pnpm exec void secret list
             exit 1
           }
