@@ -79,11 +79,13 @@ function Portal() {
 	const signingIn = !account || query.has('sig') || query.has('switch');
 	const failure =
 		error ||
-		(query.has('failed')
-			? 'Sign-in failed. Use an eligible Team 581 account. If your email is already in use, sign in with your original provider and connect the account here.'
-			: query.has('denied')
-				? "You don't have access to that app. Check your connected accounts and groups."
-				: '');
+		(query.get('failed') === 'linked'
+			? 'This account is already connected to another Pawth profile. Sign in with that account to use the other profile, or ask a Team 581 mentor to help combine your profiles.'
+			: query.has('failed')
+				? 'Sign-in failed. Use an eligible Team 581 account. If your email is already in use, sign in with your original provider and connect the account here.'
+				: query.has('denied')
+					? "You don't have access to that app. Check your connected accounts and groups."
+					: '');
 	const logo = <img src="/team-581.svg" width={signingIn ? 76 : 56} height={signingIn ? 76 : 56} alt="" />;
 	return (
 		<VStack as="main" minHeight="100svh" hAlign="center" vAlign="center" padding={signingIn ? 3 : 0}>

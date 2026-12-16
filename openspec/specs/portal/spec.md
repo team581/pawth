@@ -42,6 +42,12 @@ The root page SHALL offer Slack and Google sign-in when signed out and account m
 - **WHEN** a connected account description exceeds the available width
 - **THEN** the name wraps onto additional lines and any status appears below it
 
+#### Scenario: Account already connected elsewhere
+
+- **WHEN** a member tries to connect an identity belonging to a different Pawth profile
+- **THEN** the portal explains the conflict and offers guidance on signing in or requesting help
+- **AND** both profiles remain separate and the message reveals no profile details
+
 #### Scenario: Disconnect an account
 
 - **WHEN** a member can disconnect a connected account
