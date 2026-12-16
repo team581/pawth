@@ -1,3 +1,4 @@
+import { APIError } from 'better-auth/api';
 import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
 import { Hono, type Context } from 'hono';
@@ -153,10 +154,20 @@ const routes = app
 	.get('/api/account', async (c) => {
 		const account = await currentAccount(c);
 		if (!account) return c.json(null);
-		const { session, list, info, fresh } = account;
+		const { session, list, info } = account;
+		let fresh = account.fresh;
 		const { auth } = c.var;
 		const headers = c.req.raw.headers;
-		const sessions = await auth.api.listSessions({ headers });
+		let sessions = [session];
+		if (fresh) {
+			try {
+				sessions = await auth.api.listSessions({ headers });
+			} catch (err) {
+				// The session can cross the freshness threshold between the two checks.
+				if (!(err instanceof APIError) || err.body?.code !== 'SESSION_NOT_FRESH') throw err;
+				fresh = false;
+			}
+		}
 		const result = accountResponse.safeParse({
 			name: info.name,
 			groups: info.groups,
