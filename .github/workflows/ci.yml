@@ -40,9 +40,9 @@ jobs:
           cache: true
       - name: Deploy Pawth
         run: |
+          mkdir -p .void
+          echo '{"platform":"cloudflare"}' > .void/project.json
           pnpm run deploy || {
-            mkdir -p .void
-            echo '{"platform":"cloudflare"}' > .void/project.json
             pnpm exec void secret list
             exit 1
           }
