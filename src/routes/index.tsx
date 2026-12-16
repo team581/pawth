@@ -151,7 +151,8 @@ function Portal() {
 										<Heading level={2}>Connected accounts</Heading>
 										{!account.fresh && (
 											<Text color="secondary">
-												<Link href="/?switch=1">Sign in again</Link> to change connected accounts.
+												<Link href="/?switch=1">Sign in again</Link> to change connected accounts or view other
+												sessions.
 											</Text>
 										)}
 										{account.accounts

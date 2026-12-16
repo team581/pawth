@@ -25,6 +25,12 @@ The root page SHALL offer Slack and Google sign-in when signed out and account m
 - **WHEN** a returning member visits the portal
 - **THEN** they can view their name, groups, connected accounts and active sessions, switch accounts, manage connections and end sessions
 
+#### Scenario: Returning after ten minutes
+
+- **WHEN** a valid session is at least ten minutes old
+- **THEN** the portal still shows the member’s profile, groups, connected accounts and current session
+- **AND** the member can sign out but must sign in again to view other sessions or change connected accounts
+
 #### Scenario: Mobile account layout
 
 - **WHEN** a member views their account on a phone

@@ -304,7 +304,20 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 					groups: reason === 'membership removal' ? null : '["coaches",false]',
 					checked: Date.now(),
 				});
-			} else expect((await api.$post({ json: { action: 'logout' } })).ok).toBe(true);
+			} else {
+				await DB.prepare('UPDATE session SET createdAt = ? WHERE id = ?')
+					.bind(new Date(Date.now() - 601000).toISOString(), portal.sessions.find((s) => s.current)!.id)
+					.run();
+				const stale = await api.$get();
+				expect(stale.status).toBe(200);
+				expect(await stale.json()).toMatchObject({
+					name: 'Sam',
+					fresh: false,
+					sessions: [{ current: true }],
+				});
+				expect((await api.$post({ json: { action: 'link', provider: 'google' } })).status).toBe(403);
+				expect((await api.$post({ json: { action: 'logout' } })).ok).toBe(true);
+			}
 			expect((await token({ grant_type: 'refresh_token', refresh_token: next.refresh_token })).ok).toBe(false);
 		} finally {
 			clients.pop();
