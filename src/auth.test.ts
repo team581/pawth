@@ -229,27 +229,42 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 			});
 			expect(callback.headers.get('location')).toContain(client.redirectUris[0] + '?code=');
 			expect(await (await api.$get()).json()).toMatchObject({ name: 'Sam', groups: ['coaches'] });
-			const url = await redirect({ action: 'link', provider: 'google' });
-			idToken = await new SignJWT({
-				email: 'other@example.invalid',
-				name: 'Personal',
-				email_verified: true,
-				nonce: url.searchParams.get('nonce') ?? undefined,
-			})
-				.setProtectedHeader({ alg: 'RS256', kid: 'test' })
-				.setSubject('g')
-				.setAudience('google')
-				.setIssuer('https://accounts.google.com')
-				.setIssuedAt()
-				.setExpirationTime('5m')
-				.sign(privateKey);
-			const linked = await send('/api/auth/callback/google?code=test&state=' + url.searchParams.get('state'));
+			async function connectGoogle(subject: string) {
+				const url = await redirect({ action: 'link', provider: 'google' });
+				idToken = await new SignJWT({
+					email: subject + '@example.invalid',
+					name: 'Personal',
+					email_verified: true,
+					nonce: url.searchParams.get('nonce') ?? undefined,
+				})
+					.setProtectedHeader({ alg: 'RS256', kid: 'test' })
+					.setSubject(subject)
+					.setAudience('google')
+					.setIssuer('https://accounts.google.com')
+					.setIssuedAt()
+					.setExpirationTime('5m')
+					.sign(privateKey);
+				return send('/api/auth/callback/google?code=test&state=' + url.searchParams.get('state'));
+			}
+			const linked = await connectGoogle('g');
 			expect(linked.headers.get('location')).not.toContain('failed');
 			const response = await api.$get();
 			if (!response.ok) throw Error('Account request failed');
 			const portal = await response.json();
 			if (!portal) throw Error('Expected signed-in account');
 			expect(portal).toMatchObject({ name: 'Sam', groups: ['coaches', 'students'] });
+			if (reason === 'logout') {
+				await DB.prepare(
+					"INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES ('other','Fixture','taken@example.invalid',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+				).run();
+				await DB.prepare(
+					"INSERT INTO account (id,accountId,providerId,userId,createdAt,updatedAt) VALUES ('fixture','taken','google','other',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+				).run();
+				await saveMembership.run(DB, { identity: 'google:taken', groups: '["students"]', checked: Date.now() });
+				const conflict = await connectGoogle('taken');
+				expect(conflict.headers.get('location')).toBe(origin + '/?failed=linked');
+				expect(await (await api.$get()).json()).toMatchObject({ accounts: portal.accounts, fresh: true });
+			}
 			const id = portal.accounts.find((a) => a.provider === 'google')!.id;
 			expect((await api.$post({ json: { action: 'unlink', id } })).ok).toBe(true);
 			const grant = await send(endpoint + 'authorize?' + params, undefined, {

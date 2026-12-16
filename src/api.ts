@@ -117,11 +117,13 @@ async function protocol(c: Context<ApiEnv>) {
 		if (path === '/oauth2/token' && !headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))
 			return error(400);
 		const response = await auth.handler(request);
-		if (
-			path.startsWith('/callback/') &&
-			(response.status >= 400 || response.headers.get('location')?.includes('error='))
-		)
-			return Response.redirect(origin + '/?failed=1');
+		if (path.startsWith('/callback/')) {
+			const location = response.headers.get('location');
+			const params = location && new URL(location, origin).searchParams;
+			if (params && params.get('error') === 'account_already_linked_to_different_user')
+				return Response.redirect(origin + '/?failed=linked');
+			if (response.status >= 400 || (params && params.has('error'))) return Response.redirect(origin + '/?failed=1');
+		}
 		return response;
 	}
 
