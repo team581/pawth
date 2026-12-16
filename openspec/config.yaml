@@ -1,0 +1,8 @@
+schema: spec-driven
+context: |
+  Pawth provides single sign-on for Team 581 web apps. The issuer is pawth.frc581.com.
+  The Workspace domain is team581.com. These domains serve different purposes.
+  Edit specs directly. Do not use changes. Validate with openspec validate --specs --strict --no-interactive.
+rules:
+  specs:
+    - Describe observable behavior independently of libraries and release phases.

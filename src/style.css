@@ -1,0 +1,19 @@
+@layer reset, astryx-base, astryx-theme, product;
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@team581/astryx-theme/themes/team581.css';
+@import '@team581/astryx-theme/themes/team581.fonts.css';
+@layer reset {
+	html {
+		font-family: var(--font-family-body);
+		color-scheme: light dark;
+	}
+	body {
+		background-color: var(--color-background-body);
+		color: var(--color-text-primary);
+	}
+	button:not(:disabled),
+	[role='button']:not(:disabled) {
+		cursor: pointer;
+	}
+}

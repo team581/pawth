@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "source": {
+    "name": "pawth",
+    "main": "./src/server.ts",
+    "compatibility_date": "2026-12-01",
+    "compatibility_flags": [
+      "nodejs_compat"
+    ],
+    "workers_dev": false,
+    "preview_urls": false,
+    "routes": [
+      {
+        "pattern": "pawth.frc581.com",
+        "custom_domain": true
+      }
+    ],
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "pawth",
+        "migrations_dir": "db/migrations"
+      }
+    ],
+    "upload_source_maps": true,
+    "observability": {
+      "enabled": true,
+      "issues": {
+        "enabled": true
+      },
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false
+      },
+      "traces": {
+        "enabled": true,
+        "head_sampling_rate": 0.1
+      }
+    }
+  },
+  "resolved": {
+    "name": "pawth",
+    "main": "./src/server.ts",
+    "compatibility_date": "2026-12-01",
+    "compatibility_flags": [
+      "nodejs_compat"
+    ],
+    "workers_dev": false,
+    "preview_urls": false,
+    "routes": [
+      {
+        "pattern": "pawth.frc581.com",
+        "custom_domain": true
+      }
+    ],
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "pawth",
+        "migrations_dir": "db/migrations",
+        "database_id": "1ca31f75-3fb4-40f7-98ff-df5c30cf810c"
+      }
+    ],
+    "upload_source_maps": true,
+    "observability": {
+      "enabled": true,
+      "issues": {
+        "enabled": true
+      },
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false
+      },
+      "traces": {
+        "enabled": true,
+        "head_sampling_rate": 0.1
+      }
+    },
+    "account_id": "8bb70056a503857d02b48fc5db648f61"
+  },
+  "text": "{\n  \"name\": \"pawth\",\n  \"main\": \"./src/server.ts\",\n  \"compatibility_date\": \"2026-12-01\",\n  \"compatibility_flags\": [\n    \"nodejs_compat\"\n  ],\n  \"workers_dev\": false,\n  \"preview_urls\": false,\n  \"routes\": [\n    {\n      \"pattern\": \"pawth.frc581.com\",\n      \"custom_domain\": true\n    }\n  ],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"pawth\",\n      \"migrations_dir\": \"db/migrations\",\n      \"database_id\": \"1ca31f75-3fb4-40f7-98ff-df5c30cf810c\"\n    }\n  ],\n  \"upload_source_maps\": true,\n  \"observability\": {\n    \"enabled\": true,\n    \"issues\": {\n      \"enabled\": true\n    },\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    },\n    \"traces\": {\n      \"enabled\": true,\n      \"head_sampling_rate\": 0.1\n    }\n  },\n  \"account_id\": \"8bb70056a503857d02b48fc5db648f61\"\n}\n"
+}

@@ -1,0 +1,297 @@
+import { saveMembership } from '../db/queries.ts';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { Miniflare } from 'miniflare';
+import { expect, it, vi } from 'vite-plus/test';
+import { createLocalJWKSet, jwtVerify, generateKeyPair, exportPKCS8, exportJWK, SignJWT } from 'jose';
+import { hc, type InferRequestType } from 'hono/client';
+import { type Api, handle } from './api.ts';
+import { clients, type Env } from './config.ts';
+import { fullMember, profile, key } from './membership.ts';
+import { registration } from '../scripts/clients.ts';
+import { validSession } from './auth.ts';
+
+const google = { providerId: 'google', accountId: 'g', displayName: 'Google', workspace: false, groups: ['students'] };
+const slack = { providerId: 'slack', accountId: 's', displayName: 'Slack', workspace: false, groups: ['coaches'] };
+it('uses eligible linked accounts without letting one rescue an invalid session', () => {
+	expect(profile([google, slack], key(google), ['leadership', 'coaches'])).toEqual({
+		name: 'Slack',
+		slack_id: 's',
+		groups: ['coaches', 'students'],
+	});
+	expect(profile([google, { ...slack, groups: null }], key(slack))).toBeNull();
+	expect(profile([google, { ...slack, groups: null }], key(google), ['coaches'])).toBeNull();
+});
+it('requires a full active member of the correct Slack team', () => {
+	const user = {
+		team_id: 'T',
+		id: 'S',
+		deleted: false,
+		is_bot: false,
+		is_restricted: false,
+		is_ultra_restricted: false,
+	};
+	expect(fullMember(user, 'T')).toBe(true);
+	expect(fullMember(user, 'other')).toBe(false);
+	for (const flag of ['deleted', 'is_bot', 'is_stranger', 'is_restricted', 'is_ultra_restricted'])
+		expect(fullMember({ ...user, [flag]: true }, 'T')).toBe(false);
+});
+it('enforces expiry even for active sessions', () => {
+	const now = Date.now();
+	expect(
+		validSession({ createdAt: now - 60 * 86400000, updatedAt: now - 31 * 86400000, expiresAt: now + 86400000 }),
+	).toBe(false);
+	expect(
+		validSession({ createdAt: now - 60 * 86400000, updatedAt: now - 2 * 86400000, expiresAt: now + 86400000 }),
+	).toBe(true);
+	expect(validSession({ updatedAt: now, createdAt: now - 91 * 86400000, expiresAt: now + 86400000 })).toBe(false);
+	expect(validSession({ updatedAt: now, createdAt: now - 86400000, expiresAt: now - 1 })).toBe(false);
+});
+const client = {
+	id: 'fixture',
+	name: 'Fixture',
+	redirectUris: ['http://localhost:7777/callback'],
+	development: true,
+	identities: true,
+};
+it('separates development and registered HTTPS callbacks', () => {
+	for (const uri of ['http://localhost:5173/', 'https://*.example.org', 'http://example.org'])
+		expect(() => registration({ ...client, development: false, redirectUris: [uri] })).toThrow();
+});
+it.each(['{', 'null', '{"action":"login","provider":"unknown"}', '{"action":"unlink"}', '{"action":"revoke","id":3}'])(
+	'rejects malformed account actions before accessing a session (%s)',
+	async (body) => {
+		const origin = 'http://localhost:5173';
+		const response = await handle(
+			new Request(origin + '/api/account', {
+				method: 'POST',
+				headers: { origin, 'content-type': 'application/json' },
+				body,
+			}),
+			{ BETTER_AUTH_SECRET: crypto.randomUUID() } as Env,
+		);
+		expect(response.status).toBe(400);
+	},
+);
+it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent refresh'])(
+	'authenticates a Slack member and stops renewal after %s',
+	async (reason) => {
+		const mf = new Miniflare({
+			workers: [
+				{
+					config: {
+						name: 'test',
+						manifest: {
+							mainModule: 'test.js',
+							modulesRoot: process.cwd(),
+							modules: { 'test.js': { type: 'esm', contents: 'export default {}' } },
+						},
+						compatibilityDate: '2026-12-01',
+						env: { DB: { type: 'd1', name: 'test' } },
+					},
+				},
+			],
+		});
+		const confidential = reason === 'logout';
+		const secret = crypto.randomUUID();
+		clients.push({
+			...client,
+			secretHash: confidential ? createHash('sha256').update(secret).digest('base64url') : undefined,
+		});
+		try {
+			const DB = (await mf.getD1Database('DB')) as unknown as D1Database;
+			const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true });
+			const env = {
+				GOOGLE_PRIVATE_KEY: await exportPKCS8(privateKey),
+				GOOGLE_SERVICE_EMAIL: 'service@example.invalid',
+				GOOGLE_ADMIN: 'admin@example.invalid',
+				SLACK_LEADERSHIP_CHANNEL: undefined,
+				SENTRY_DSN: undefined,
+				DB,
+				BETTER_AUTH_SECRET: crypto.randomUUID(),
+				GOOGLE_CLIENT_ID: 'google',
+				GOOGLE_CLIENT_SECRET: 'test',
+				SLACK_CLIENT_ID: 'slack',
+				SLACK_CLIENT_SECRET: 'test',
+				SLACK_TEAM_ID: 'T',
+				SLACK_BOT_TOKEN: 'test',
+				SLACK_COACHES_CHANNEL: 'C',
+			} satisfies Env;
+			await DB.exec(
+				readFileSync('db/migrations/0001.sql', 'utf8').trim().replaceAll('\n\n', '\n') +
+					'\n' +
+					registration(clients.at(-1)!),
+			);
+			const origin = 'http://localhost:5173';
+			const cookies = new Map<string, string>();
+			async function send(path: string, body?: URLSearchParams | string, headers: Record<string, string> = {}) {
+				const r = await handle(
+					new Request(origin + path, {
+						method: body ? 'POST' : 'GET',
+						body,
+						headers: { origin, cookie: [...cookies].map(([k, v]) => k + '=' + v).join('; '), ...headers },
+					}),
+					env,
+				);
+				for (const h of r.headers.getSetCookie()) {
+					const [name, value] = h.split(';')[0]!.split('=');
+					cookies.set(name!, value!);
+				}
+				return r;
+			}
+			let idToken = '';
+			vi.stubGlobal('fetch', async (input: Request | string) => {
+				const url = new URL(typeof input === 'string' ? input : (input.url ?? String(input)));
+				const replies: Record<string, unknown> = {
+					'/token': { access_token: 'test', token_type: 'Bearer', id_token: idToken },
+					'/oauth2/v3/certs': { keys: [{ ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256' }] },
+					'/admin/directory/v1/groups/students%40team581.com/members/g': { id: 'g', type: 'USER', status: 'ACTIVE' },
+					'/api/openid.connect.token': { ok: true, access_token: 'fixture', token_type: 'Bearer' },
+					'/api/openid.connect.userInfo': {
+						ok: true,
+						sub: 's',
+						name: 'Sam',
+						email: 'sam@example.invalid',
+						email_verified: true,
+						'https://slack.com/user_id': 's',
+						'https://slack.com/team_id': 'T',
+					},
+					'/api/users.info': {
+						ok: true,
+						user: {
+							team_id: 'T',
+							id: 's',
+							deleted: false,
+							is_bot: false,
+							is_restricted: false,
+							is_ultra_restricted: false,
+						},
+					},
+					'/api/conversations.members': { ok: true, members: ['s'] },
+				};
+				if (!replies[url.pathname]) throw Error(url.pathname);
+				return Response.json(replies[url.pathname]);
+			});
+			const verifier = 'x'.repeat(56);
+			const params = new URLSearchParams({
+				response_type: 'code',
+				scope: 'openid offline_access' + (confidential ? ' identities' : ''),
+				client_id: client.id,
+				redirect_uri: client.redirectUris[0]!,
+				code_challenge_method: 'S256',
+				code_challenge: Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString(
+					'base64url',
+				),
+				state: 'test',
+			});
+			const endpoint = '/api/auth/oauth2/';
+			expect((await send(endpoint + 'authorize?' + params + '&claims=email')).status).toBe(400);
+			const api = hc<Api>(origin, {
+				fetch: (url: RequestInfo | URL, init?: RequestInit) =>
+					send(new URL(String(url)).pathname, init?.body?.toString(), Object.fromEntries(new Headers(init?.headers))),
+			}).api.account;
+			async function redirect(json: InferRequestType<typeof api.$post>['json']) {
+				const response = await api.$post({ json });
+				expect(response.status).toBe(200);
+				const data = await response.json();
+				if (!('url' in data)) throw Error('Expected a provider redirect');
+				return new URL(data.url);
+			}
+			const start = await send(endpoint + 'authorize?' + params, undefined, {
+				accept: 'text/html',
+				'sec-fetch-mode': 'navigate',
+			});
+			const query = new URL(start.headers.get('location')!, origin).search.slice(1);
+			expect(query).toContain('sig=');
+			const login = await redirect({ action: 'login', provider: 'slack', query });
+			const state = login.searchParams.get('state');
+			const callback = await send('/api/auth/callback/slack?code=fixture&state=' + state, undefined, {
+				accept: 'text/html',
+				'sec-fetch-mode': 'navigate',
+			});
+			expect(callback.headers.get('location')).toContain(client.redirectUris[0] + '?code=');
+			expect(await (await api.$get()).json()).toMatchObject({ name: 'Sam', groups: ['coaches'] });
+			const url = await redirect({ action: 'link', provider: 'google' });
+			idToken = await new SignJWT({
+				email: 'other@example.invalid',
+				name: 'Personal',
+				email_verified: true,
+				nonce: url.searchParams.get('nonce') ?? undefined,
+			})
+				.setProtectedHeader({ alg: 'RS256', kid: 'test' })
+				.setSubject('g')
+				.setAudience('google')
+				.setIssuer('https://accounts.google.com')
+				.setIssuedAt()
+				.setExpirationTime('5m')
+				.sign(privateKey);
+			const linked = await send('/api/auth/callback/google?code=test&state=' + url.searchParams.get('state'));
+			expect(linked.headers.get('location')).not.toContain('failed');
+			const response = await api.$get();
+			if (!response.ok) throw Error('Account request failed');
+			const portal = await response.json();
+			if (!portal) throw Error('Expected signed-in account');
+			expect(portal).toMatchObject({ name: 'Sam', groups: ['coaches', 'students'] });
+			const id = portal.accounts.find((a) => a.provider === 'google')!.id;
+			expect((await api.$post({ json: { action: 'unlink', id } })).ok).toBe(true);
+			const grant = await send(endpoint + 'authorize?' + params, undefined, {
+				accept: 'text/html',
+				'sec-fetch-mode': 'navigate',
+			});
+			const code = new URL(grant.headers.get('location')!).searchParams.get('code')!;
+			const token = (data: Record<string, string>) =>
+				send(
+					endpoint + 'token',
+					new URLSearchParams(confidential ? data : { client_id: client.id, ...data }),
+					confidential
+						? { authorization: 'Basic ' + btoa(client.id + ':' + secret) }
+						: { origin: 'http://localhost:7777', cookie: '' },
+				);
+			const initial = await token({
+				grant_type: 'authorization_code',
+				code,
+				code_verifier: verifier,
+				redirect_uri: client.redirectUris[0]!,
+			});
+			expect(initial.status).toBe(200);
+			expect(
+				(await send(endpoint + 'userinfo', undefined, { origin: 'http://localhost:7777' })).headers.get(
+					'access-control-allow-origin',
+				),
+			).toBe('http://localhost:7777');
+			const t = (await initial.json()) as { id_token: string; access_token: string; refresh_token: string };
+			const jwks = (await (await send('/api/auth/jwks')).json()) as Parameters<typeof createLocalJWKSet>[0];
+			const { payload } = await jwtVerify(t.id_token, createLocalJWKSet(jwks), { issuer: origin, audience: client.id });
+			expect(payload.groups).toEqual(['coaches']);
+			expect(payload.slack_id).toBe(confidential ? 's' : undefined);
+			for (const k of ['email', 'email_verified', 'picture', 'google_ids']) expect(payload).not.toHaveProperty(k);
+			expect(
+				await (await send(endpoint + 'userinfo', undefined, { authorization: 'Bearer ' + t.access_token })).json(),
+			).toEqual({ sub: payload.sub, name: 'Sam', groups: ['coaches'], ...(confidential ? { slack_id: 's' } : {}) });
+			await saveMembership.run(DB, { identity: key(slack), groups: '[]', checked: Date.now() });
+			const refreshed = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token });
+			expect(refreshed.status).toBe(200);
+			const next = (await refreshed.json()) as { refresh_token: string; id_token: string };
+			expect((await jwtVerify(next.id_token, createLocalJWKSet(jwks))).payload.groups).toEqual([]);
+			if (reason === 'concurrent refresh') {
+				const refresh = () => token({ grant_type: 'refresh_token', refresh_token: next.refresh_token });
+				const responses = await Promise.all([refresh(), refresh()]);
+				expect(responses.filter((r) => r.ok)).toHaveLength(1);
+				return;
+			}
+			if (reason === 'membership removal' || reason === 'malformed cached groups') {
+				await saveMembership.run(DB, {
+					identity: key(slack),
+					groups: reason === 'membership removal' ? null : '["coaches",false]',
+					checked: Date.now(),
+				});
+			} else expect((await api.$post({ json: { action: 'logout' } })).ok).toBe(true);
+			expect((await token({ grant_type: 'refresh_token', refresh_token: next.refresh_token })).ok).toBe(false);
+		} finally {
+			clients.pop();
+			vi.unstubAllGlobals();
+			await mf.dispose();
+		}
+	},
+	15000,
+);

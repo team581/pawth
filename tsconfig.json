@@ -1,0 +1,14 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"skipLibCheck": true,
+		"target": "ESNext",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"allowImportingTsExtensions": true,
+		"noEmit": true,
+		"jsx": "react-jsx",
+		"types": ["node", "vite/client", "@cloudflare/workers-types"]
+	},
+	"include": ["src", "scripts", "*.ts"]
+}

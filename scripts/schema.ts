@@ -1,0 +1,11 @@
+import { DatabaseSync } from 'node:sqlite';
+import { getMigrations } from 'better-auth/db/migration';
+import { makeAuth } from '../src/auth.ts';
+import type { Env } from '../src/config.ts';
+const database = new DatabaseSync(':memory:');
+const { options } = makeAuth({ DB: database, BETTER_AUTH_SECRET: crypto.randomUUID() } as unknown as Env);
+const plan = await getMigrations(options);
+console.log(await plan.compileMigrations());
+console.log('CREATE TABLE membership (identity TEXT PRIMARY KEY, groups TEXT, checked INTEGER NOT NULL);');
+console.log('CREATE UNIQUE INDEX provider_subject ON account(providerId,accountId);');
+console.log("CREATE UNIQUE INDEX single_slack ON account(userId) WHERE providerId='slack';");

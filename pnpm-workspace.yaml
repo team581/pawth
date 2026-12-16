@@ -1,0 +1,19 @@
+allowBuilds:
+  '@astryxdesign/cli': false
+  '@astryxdesign/core': false
+  esbuild: true
+  workerd: true
+minimumReleaseAgeExclude:
+  - '@void/deploy-cloudflare@1.16.0'
+  - '@void/deploy-core@1.16.0'
+  - '@void/edge@1.16.0'
+  - '@void/isr@1.16.0'
+  - '@void/platform@1.16.0'
+  - void@1.16.0
+permissions:
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/react-start':
+    skills: false
+  '@team581/astryx-theme':
+    skills: true
