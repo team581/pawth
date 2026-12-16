@@ -27,4 +27,16 @@ export const clients: Client[] = [
 		redirectUris: ['http://localhost:3000/api/auth/callback/pawth'],
 		development: true,
 	},
+	{
+		id: 'fetch',
+		name: 'Fetch',
+		redirectUris: ['https://fetch.frc581.com/api/auth/callback/pawth'],
+		secretHash: 'pUGtaZ2WxVHKPnSVIiopLKHuZs5kgb-kkMqxevpb8tA',
+	},
+	{
+		id: 'fetch-local',
+		name: 'Fetch (local)',
+		redirectUris: ['http://localhost:3000/api/auth/callback/pawth'],
+		development: true,
+	},
 ];

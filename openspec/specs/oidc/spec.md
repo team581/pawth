@@ -41,6 +41,11 @@ The service SHALL support registered confidential and public clients with exact 
 - **WHEN** a Team 581 member opens Bolt in production or on localhost
 - **THEN** Pawth allows sign-in regardless of group membership
 
+#### Scenario: Fetch access
+
+- **WHEN** a Team 581 member opens Fetch in production or on localhost
+- **THEN** Pawth allows sign-in regardless of group membership
+
 ### Requirement: Student privacy
 
 The service SHALL issue a stable cross-application subject, display name and all configured effective groups. It SHALL omit email, email verification, picture and Google IDs from both ID tokens and UserInfo.
