@@ -26,6 +26,21 @@ The service SHALL support registered confidential and public clients with exact 
 - **THEN** the service permits sign-in without a consent prompt
 - **AND** otherwise denies access
 
+#### Scenario: Client synchronization
+
+- **WHEN** a maintainer runs `pnpm deploy` or `pnpm db:local`
+- **THEN** Pawth creates or updates each client in `src/config.ts` and disables unlisted clients
+
+#### Scenario: Invalid client configuration
+
+- **WHEN** the client list contains duplicate IDs or invalid registrations
+- **THEN** Pawth stops before deployment
+
+#### Scenario: Bolt access
+
+- **WHEN** a Team 581 member opens Bolt in production or on localhost
+- **THEN** Pawth allows sign-in regardless of group membership
+
 ### Requirement: Student privacy
 
 The service SHALL issue a stable cross-application subject, display name and all configured effective groups. It SHALL omit email, email verification, picture and Google IDs from both ID tokens and UserInfo.

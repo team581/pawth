@@ -8,8 +8,9 @@
 		"test": "pnpm db:queries && vp test run",
 		"openspec:check": "openspec validate --specs --strict --no-interactive",
 		"check": "pnpm db:queries && reylo lint db/queries && vp check && tsc --noEmit && knip",
-		"db:local": "void db migrate",
-		"deploy": "pnpm db:queries && void deploy --platform cloudflare",
+		"db:clients": "pnpm db:queries && node scripts/clients.ts > db/clients.sql.local",
+		"db:local": "pnpm db:clients && void db migrate && void db execute --file db/clients.sql.local",
+		"deploy": "pnpm db:clients && void deploy --platform cloudflare && void db execute --remote --yes --file db/clients.sql.local",
 		"db:queries": "node scripts/queries.ts && reylo generate -g typescript db/queries --out db/queries.ts"
 	},
 	"dependencies": {

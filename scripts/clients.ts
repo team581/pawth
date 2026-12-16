@@ -1,7 +1,7 @@
 import { clients, type Client } from '../src/config.ts';
 import { registerClient } from '../db/queries.ts';
 import { migratedDatabase } from './database.ts';
-export function registration(c: Client) {
+function registration(c: Client): registerClient.Params {
 	if (!c.redirectUris.length || !/^[a-z0-9-]+$/.test(c.id)) throw Error('Invalid client');
 	for (const uri of c.redirectUris) {
 		const url = new URL(uri);
@@ -16,8 +16,9 @@ export function registration(c: Client) {
 		)
 			throw Error('Invalid callback');
 	}
-	if (c.secretHash && !/^[\w-]{43}$/.test(c.secretHash)) throw Error('Expected base64url SHA256');
-	const values: registerClient.Params = {
+	if (c.secretHash !== undefined && !/^[\w-]{43}$/.test(c.secretHash))
+		throw Error(`Use a base64url-encoded SHA-256 hash for ${c.id}.`);
+	return {
 		id: c.id,
 		name: c.name,
 		redirectUris: JSON.stringify(c.redirectUris),
@@ -27,14 +28,22 @@ export function registration(c: Client) {
 		scopes: JSON.stringify(['openid', 'offline_access', ...(c.identities ? ['identities'] : [])]),
 		metadata: JSON.stringify({ app: c.id }),
 	};
-	// SQLite renders the bound values for the standalone SQL registration script.
-	const db = migratedDatabase(':memory:');
-	try {
-		const statement = db.prepare(registerClient.raw.trim().replaceAll(/\n\s*/g, ' '));
-		statement.run(values);
-		return statement.expandedSQL;
-	} finally {
-		db.close();
-	}
 }
-if (import.meta.main) for (const c of clients) console.log(registration(c));
+
+export function syncClients(config: Client[]) {
+	const ids = config.map((client) => client.id);
+	if (new Set(ids).size !== ids.length) throw Error('Duplicate client ID in src/config.ts');
+	// Let SQLite escape client values for Void’s SQL file.
+	using db = migratedDatabase(':memory:');
+	const statement = db.prepare(registerClient.raw.trim().replaceAll(/\n\s*/g, ' '));
+	const sql = config.map((client) => {
+		statement.run(registration(client));
+		return statement.expandedSQL;
+	});
+	const disable = db.prepare(
+		'UPDATE oauthClient SET disabled = 1 WHERE clientId NOT IN (SELECT value FROM json_each(?)) AND disabled IS NOT 1;',
+	);
+	disable.run(JSON.stringify(ids));
+	return [...sql, disable.expandedSQL].join('\n');
+}
+if (import.meta.main) console.log(syncClients(clients));

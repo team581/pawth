@@ -14,4 +14,17 @@ export type Client = {
 	secretHash?: string;
 	development?: boolean;
 };
-export const clients: Client[] = [];
+export const clients: Client[] = [
+	{
+		id: 'bolt',
+		name: 'Bolt',
+		redirectUris: ['https://bolt.frc581.com/api/auth/callback/pawth'],
+		secretHash: 'Bc0eGWAMLDe9Yaula5cA2LeIhynZQHaYIKHLeBedxh8',
+	},
+	{
+		id: 'bolt-local',
+		name: 'Bolt (local)',
+		redirectUris: ['http://localhost:3000/api/auth/callback/pawth'],
+		development: true,
+	},
+];

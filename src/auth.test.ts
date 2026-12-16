@@ -8,7 +8,8 @@ import { hc, type InferRequestType } from 'hono/client';
 import { type Api, handle } from './api.ts';
 import { clients, type Env } from './config.ts';
 import { fullMember, profile, key } from './membership.ts';
-import { registration } from '../scripts/clients.ts';
+import { syncClients } from '../scripts/clients.ts';
+import { migratedDatabase } from '../scripts/database.ts';
 import { validSession } from './auth.ts';
 
 const google = { providerId: 'google', accountId: 'g', displayName: 'Google', workspace: false, groups: ['students'] };
@@ -54,9 +55,27 @@ const client = {
 	development: true,
 	identities: true,
 };
+it('syncs client changes repeatedly and re-enables returning clients', () => {
+	using db = migratedDatabase(':memory:');
+	const rows = db.prepare('SELECT clientId, name, disabled FROM oauthClient ORDER BY clientId');
+	const other = { ...client, id: 'other' };
+	const renamed = { ...client, name: "Team's app" };
+	expect(() => syncClients([client, client])).toThrow('Duplicate client ID');
+	db.exec(syncClients([client, other]));
+	db.exec(syncClients([renamed]));
+	db.exec(syncClients([renamed]));
+	expect(rows.all()).toEqual([
+		{ clientId: client.id, name: renamed.name, disabled: 0 },
+		{ clientId: other.id, name: other.name, disabled: 1 },
+	]);
+	db.exec(syncClients([]));
+	expect(rows.all().every((row) => row.disabled === 1)).toBe(true);
+	db.exec(syncClients([other]));
+	expect(rows.all()[1]?.disabled).toBe(0);
+});
 it('separates development and registered HTTPS callbacks', () => {
 	for (const uri of ['http://localhost:5173/', 'https://*.example.org', 'http://example.org'])
-		expect(() => registration({ ...client, development: false, redirectUris: [uri] })).toThrow();
+		expect(() => syncClients([{ ...client, development: false, redirectUris: [uri] }])).toThrow();
 });
 it.each(['{', 'null', '{"action":"login","provider":"unknown"}', '{"action":"unlink"}', '{"action":"revoke","id":3}'])(
 	'rejects malformed account actions before accessing a session (%s)',
@@ -118,9 +137,7 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 				SLACK_COACHES_CHANNEL: 'C',
 			} satisfies Env;
 			await DB.exec(
-				readFileSync('db/migrations/0001.sql', 'utf8').trim().replaceAll('\n\n', '\n') +
-					'\n' +
-					registration(clients.at(-1)!),
+				readFileSync('db/migrations/0001.sql', 'utf8').trim().replaceAll('\n\n', '\n') + '\n' + syncClients(clients),
 			);
 			const origin = 'http://localhost:5173';
 			const cookies = new Map<string, string>();
@@ -183,6 +200,7 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 					'base64url',
 				),
 				state: 'test',
+				nonce: 'test-nonce',
 			});
 			const endpoint = '/api/auth/oauth2/';
 			expect((await send(endpoint + 'authorize?' + params + '&claims=email')).status).toBe(400);
@@ -262,6 +280,7 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 			const t = (await initial.json()) as { id_token: string; access_token: string; refresh_token: string };
 			const jwks = (await (await send('/api/auth/jwks')).json()) as Parameters<typeof createLocalJWKSet>[0];
 			const { payload } = await jwtVerify(t.id_token, createLocalJWKSet(jwks), { issuer: origin, audience: client.id });
+			expect(payload.nonce).toBe('test-nonce');
 			expect(payload.groups).toEqual(['coaches']);
 			expect(payload.slack_id).toBe(confidential ? 's' : undefined);
 			for (const k of ['email', 'email_verified', 'picture', 'google_ids']) expect(payload).not.toHaveProperty(k);

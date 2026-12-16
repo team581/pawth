@@ -49,3 +49,12 @@ Pawth caches membership for up to 5 minutes. ID tokens expire after 10 minutes. 
 If you requested `offline_access`, refresh before the ID token expires. Send one refresh request at a time, replace the previous refresh token with the new one, and recheck permissions using the new ID token. If the ID token expires without a successful refresh, require sign-in before granting further access.
 
 To sign out of your app, clear the app session and revoke any refresh token at the revocation endpoint listed in the discovery document. To sign out of all apps, direct the member to **Sign out everywhere** in the [account portal](https://pawth.frc581.com/). Already issued ID tokens remain valid until they expire.
+
+## Manage client registrations
+
+Edit the client list in `src/config.ts`. For confidential clients, hash the secret with SHA-256, encode the hash as base64url, and store it in `secretHash`. Keep the secret on the app’s server.
+
+- Run `pnpm db:local` to apply migrations and sync clients locally.
+- Run `pnpm deploy` to validate the list, deploy Pawth, and sync clients to D1.
+
+Each sync disables clients missing from the list. To restore access, add the client back and sync again.
