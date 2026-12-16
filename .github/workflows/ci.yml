@@ -38,7 +38,12 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1.21.1
         with:
           cache: true
-      - run: pnpm run deploy
+      - name: Deploy Pawth
+        run: |
+          pnpm run deploy || {
+            pnpm exec void secret list
+            exit 1
+          }
         env:
           VITE_SENTRY_RELEASE: ${{ github.sha }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
