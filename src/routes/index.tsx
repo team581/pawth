@@ -6,11 +6,11 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Divider } from '@astryxdesign/core/Divider';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Item } from '@astryxdesign/core/Item';
 import { Link } from '@astryxdesign/core/Link';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { Section } from '@astryxdesign/core/Section';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
@@ -21,10 +21,18 @@ import { Google, Slack } from '@ridemountainpig/svgl-react';
 import { LogOut, Monitor, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+const mobile = '@media (max-width: 37.5rem)';
 const styles = stylex.create({
 	card: { width: '100%', maxWidth: '26rem' },
-	portal: { maxWidth: '36rem' },
-	title: { letterSpacing: '.1em' },
+	portal: {
+		maxWidth: { default: '36rem', [mobile]: '100%' },
+		marginBlock: { default: '0.75rem', [mobile]: 0 },
+	},
+	portalCard: {
+		borderWidth: { default: 'var(--border-width)', [mobile]: 0 },
+		borderRadius: { default: 'var(--radius-container)', [mobile]: 0 },
+		minHeight: { default: 0, [mobile]: '100svh' },
+	},
 	details: { minWidth: 0, overflowWrap: 'anywhere' },
 });
 
@@ -76,41 +84,47 @@ function Portal() {
 			: query.has('denied')
 				? "You don't have access to that app. Check your connected accounts and groups."
 				: '');
-	const title = (
-		<VStack gap={1} hAlign={signingIn ? 'center' : 'start'} xstyle={styles.details}>
-			<Text type="label" color="accent" xstyle={styles.title}>
-				TEAM 581
-			</Text>
-			<Heading level={1}>{signingIn ? 'Sign in' : account.name}</Heading>
-		</VStack>
-	);
 	const logo = <img src="/team-581.svg" width={signingIn ? 76 : 56} height={signingIn ? 76 : 56} alt="" />;
 	return (
-		<VStack as="main" minHeight="100svh" hAlign="center" vAlign="center" padding={4}>
-			<Card xstyle={[styles.card, !signingIn && styles.portal]} padding={signingIn ? 8 : 5}>
-				<VStack gap={5}>
-					{signingIn ? (
-						<VStack hAlign="center" gap={3}>
-							{logo}
-							{title}
-						</VStack>
-					) : (
-						<HStack vAlign="center" gap={3}>
-							{logo}
-							{title}
-						</HStack>
-					)}
-					{failure && <Banner status="error" title={failure} role="alert" />}
-					{account === undefined ? (
-						<HStack hAlign="center" vAlign="center" gap={2} role="status">
-							<Spinner />
-							<Text color="secondary">Checking your session…</Text>
-						</HStack>
-					) : signingIn ? (
-						<>
-							<Text as="p" justify="center" textWrap="balance" color="secondary">
-								Use your Google or Slack account to access Team 581 apps.
-							</Text>
+		<VStack as="main" minHeight="100svh" hAlign="center" vAlign="center" padding={signingIn ? 3 : 0}>
+			<VStack gap={4} hAlign="center" xstyle={[styles.card, !signingIn && styles.portal]}>
+				{signingIn && (
+					<VStack gap={2} hAlign="center">
+						{logo}
+						<Text type="body" weight="bold" size="lg">
+							Team 581
+						</Text>
+					</VStack>
+				)}
+				<Card xstyle={!signingIn && styles.portalCard} width="100%" padding={signingIn ? 5 : 0}>
+					<VStack gap={signingIn ? 4 : 0}>
+						{signingIn ? (
+							<VStack gap={1} hAlign="center">
+								<Heading level={2} accessibilityLevel={1}>
+									Sign in
+								</Heading>
+								<Text as="p" type="body" size="sm" justify="center" textWrap="balance" color="secondary">
+									Use your Slack or Google account to access Team 581 apps.
+								</Text>
+							</VStack>
+						) : (
+							<HStack vAlign="center" gap={3} padding={4}>
+								{logo}
+								<VStack gap={1} xstyle={styles.details}>
+									<Text type="label" color="accent">
+										Team 581
+									</Text>
+									<Heading level={1}>{account.name}</Heading>
+								</VStack>
+							</HStack>
+						)}
+						{failure && <Banner status="error" title={failure} role="alert" />}
+						{account === undefined ? (
+							<HStack hAlign="center" vAlign="center" gap={2} role="status">
+								<Spinner />
+								<Text color="secondary">Checking your session…</Text>
+							</HStack>
+						) : signingIn ? (
 							<VStack gap={3}>
 								{providers.map((provider) => (
 									<Button
@@ -127,137 +141,147 @@ function Portal() {
 									/>
 								))}
 							</VStack>
-						</>
-					) : (
-						<>
-							{query.has('welcome') && !account.accounts.some((a) => a.provider === 'slack') && (
-								<Banner status="info" title="Connect Slack to access your channel groups." isDismissable />
-							)}
-							<Divider />
-							<Section variant="transparent" paddingBlock={0} paddingInline={5}>
-								<VStack gap={2}>
-									<Heading level={2}>Connected accounts</Heading>
-									{!account.fresh && (
-										<Text color="secondary">
-											<Link href="/?switch=1">Sign in again</Link> to change connected accounts.
-										</Text>
-									)}
-									{account.accounts.map((a) => (
-										<Item
-											key={a.id}
-											startContent={<Brand provider={a.provider} />}
-											label={providerName(a.provider)}
-											description={a.name + (a.current ? ' · Signed in' : a.active ? '' : ' · Ineligible')}
-											endContent={
-												account.fresh &&
-												account.accounts.some((other) => other.id !== a.id && other.active) && (
+						) : (
+							<>
+								{query.has('welcome') && !account.accounts.some((a) => a.provider === 'slack') && (
+									<Banner status="info" title="Connect Slack to access your channel groups." isDismissable />
+								)}
+								<Section variant="transparent" paddingBlock={3} paddingInline={4} dividers={['top']}>
+									<VStack gap={2}>
+										<Heading level={2}>Connected accounts</Heading>
+										{!account.fresh && (
+											<Text color="secondary">
+												<Link href="/?switch=1">Sign in again</Link> to change connected accounts.
+											</Text>
+										)}
+										{account.accounts
+											.toSorted((a, b) => providers.indexOf(a.provider) - providers.indexOf(b.provider))
+											.map((a) => (
+												<Item
+													key={a.id}
+													startContent={<Brand provider={a.provider} />}
+													label={providerName(a.provider)}
+													description={
+														<span {...stylex.props(styles.details)}>
+															{a.name}
+															{(a.current || !a.active) && (
+																<>
+																	<br />
+																	{a.current ? 'Signed in' : 'Ineligible'}
+																</>
+															)}
+														</span>
+													}
+													endContent={
+														account.fresh &&
+														account.accounts.some((other) => other.id !== a.id && other.active) && (
+															<MoreMenu
+																className={undefined}
+																style={undefined}
+																label={'More options for ' + providerName(a.provider) + ' account ' + a.name}
+																isDisabled={busy}
+																items={[{ label: 'Disconnect', onClick: () => setDisconnect(a) }]}
+															/>
+														)
+													}
+												/>
+											))}
+										{account.fresh && (
+											<HStack wrap="wrap" gap={1}>
+												{providers
+													.filter((p) => p === 'google' || !account.accounts.some((a) => a.provider === p))
+													.map((p) => (
+														<Button
+															key={p}
+															label={'Connect ' + providerName(p)}
+															icon={<Plus />}
+															variant="ghost"
+															isDisabled={busy}
+															onClick={() => act({ action: 'link', provider: p })}
+														/>
+													))}
+											</HStack>
+										)}
+									</VStack>
+								</Section>
+								<Section variant="transparent" paddingBlock={3} paddingInline={4} dividers={['top']}>
+									<VStack gap={3}>
+										<Heading level={2}>Groups</Heading>
+										<HStack wrap="wrap" gap={2}>
+											{account.groups.length ? (
+												account.groups.map((g) => <Badge key={g} label={g} />)
+											) : (
+												<Text color="secondary">No group memberships</Text>
+											)}
+										</HStack>
+									</VStack>
+								</Section>
+								<Section variant="transparent" paddingBlock={3} paddingInline={4} dividers={['top']}>
+									<VStack gap={2}>
+										<Heading level={2}>Active sessions</Heading>
+										{account.sessions.map((s) => (
+											<Item
+												key={s.id}
+												startContent={<Monitor size={21} />}
+												label={s.current ? 'This session' : 'Other session'}
+												description={new Date(s.created).toLocaleString()}
+												endContent={
 													<Button
-														label="Disconnect"
+														label="Sign out"
 														size="sm"
 														variant="secondary"
 														isDisabled={busy}
-														onClick={() => setDisconnect(a)}
+														onClick={() => act({ action: 'revoke', id: s.id })}
 													/>
-												)
-											}
+												}
+											/>
+										))}
+									</VStack>
+								</Section>
+								<Section variant="transparent" paddingBlock={3} paddingInline={4} dividers={['top']}>
+									<HStack as="footer" vAlign="center" hAlign="between" wrap="wrap" gap={2}>
+										<Link href="/?switch=1">Switch account</Link>
+										<Button
+											label="Sign out everywhere"
+											icon={<LogOut />}
+											variant="secondary"
+											isDisabled={busy}
+											onClick={() => act({ action: 'logout' })}
 										/>
-									))}
-									{account.fresh && (
-										<HStack wrap="wrap" gap={1}>
-											{providers
-												.filter((p) => p === 'google' || !account.accounts.some((a) => a.provider === p))
-												.map((p) => (
-													<Button
-														key={p}
-														label={'Connect ' + providerName(p)}
-														icon={<Plus />}
-														variant="ghost"
-														isDisabled={busy}
-														onClick={() => act({ action: 'link', provider: p })}
-													/>
-												))}
-										</HStack>
-									)}
-								</VStack>
-							</Section>
-							<Divider />
-							<Section variant="transparent" paddingBlock={0} paddingInline={5}>
-								<VStack gap={3}>
-									<Heading level={2}>Groups</Heading>
-									<HStack wrap="wrap" gap={2}>
-										{account.groups.length ? (
-											account.groups.map((g) => <Badge key={g} label={g} />)
-										) : (
-											<Text color="secondary">No group memberships</Text>
-										)}
 									</HStack>
-								</VStack>
-							</Section>
-							<Divider />
-							<Section variant="transparent" paddingBlock={0} paddingInline={5}>
-								<VStack gap={2}>
-									<Heading level={2}>Active sessions</Heading>
-									{account.sessions.map((s) => (
-										<Item
-											key={s.id}
-											startContent={<Monitor size={21} />}
-											label={s.current ? 'This session' : 'Other session'}
-											description={new Date(s.created).toLocaleString()}
-											endContent={
-												<Button
-													label="Sign out"
-													size="sm"
-													variant="secondary"
-													isDisabled={busy}
-													onClick={() => act({ action: 'revoke', id: s.id })}
-												/>
-											}
-										/>
-									))}
-								</VStack>
-							</Section>
-							<Divider />
-							<HStack as="footer" vAlign="center" hAlign="between" wrap="wrap" gap={2}>
-								<Link href="/?switch=1">Switch account</Link>
-								<Button
-									label="Sign out everywhere"
-									icon={<LogOut />}
-									variant="secondary"
-									isDisabled={busy}
-									onClick={() => act({ action: 'logout' })}
-								/>
+								</Section>
+								{disconnect && (
+									<AlertDialog
+										isOpen
+										title={'Disconnect ' + providerName(disconnect.provider) + '?'}
+										description={
+											'This will end sessions signed in with ' +
+											disconnect.name +
+											' through ' +
+											providerName(disconnect.provider) +
+											'.'
+										}
+										actionLabel="Disconnect"
+										actionVariant="primary"
+										onOpenChange={(open) => {
+											if (!open) setDisconnect(undefined);
+										}}
+										onAction={() => {
+											setDisconnect(undefined);
+											void act({ action: 'unlink', id: disconnect.id });
+										}}
+									/>
+								)}
+							</>
+						)}
+						{busy && (
+							<HStack hAlign="center" role="status" aria-label="Working">
+								<Spinner />
 							</HStack>
-							{disconnect && (
-								<AlertDialog
-									isOpen
-									title={'Disconnect ' + providerName(disconnect.provider) + '?'}
-									description={
-										'This will end sessions signed in with ' +
-										disconnect.name +
-										' through ' +
-										providerName(disconnect.provider) +
-										'.'
-									}
-									actionLabel="Disconnect"
-									actionVariant="primary"
-									onOpenChange={(open) => {
-										if (!open) setDisconnect(undefined);
-									}}
-									onAction={() => {
-										setDisconnect(undefined);
-										void act({ action: 'unlink', id: disconnect.id });
-									}}
-								/>
-							)}
-						</>
-					)}
-					{busy && (
-						<HStack hAlign="center" role="status" aria-label="Working">
-							<Spinner />
-						</HStack>
-					)}
-				</VStack>
-			</Card>
+						)}
+					</VStack>
+				</Card>
+			</VStack>
 		</VStack>
 	);
 }

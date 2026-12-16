@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const providers = ['google', 'slack'] as const;
+export const providers = ['slack', 'google'] as const;
 const provider = z.enum(providers);
 const id = z.string().min(1);
 

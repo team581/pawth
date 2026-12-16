@@ -8,7 +8,12 @@ Give members control of their sign-in methods and sessions.
 
 ### Requirement: Account portal
 
-The root page SHALL offer Google and Slack sign-in when signed out and account management when signed in.
+The root page SHALL offer Slack and Google sign-in when signed out and account management when signed in.
+
+#### Scenario: Provider order
+
+- **WHEN** the portal lists sign-in options, connected accounts or available connections
+- **THEN** Slack appears before Google whenever both are present
 
 #### Scenario: First sign-in
 
@@ -19,6 +24,22 @@ The root page SHALL offer Google and Slack sign-in when signed out and account m
 
 - **WHEN** a returning member visits the portal
 - **THEN** they can view their name, groups, connected accounts and active sessions, switch accounts, manage connections and end sessions
+
+#### Scenario: Mobile account layout
+
+- **WHEN** a member views their account on a phone
+- **THEN** the portal fills the screen with edge-to-edge section dividers and no outer card border
+- **AND** the sign-in page retains its centered card
+
+#### Scenario: Connected account details
+
+- **WHEN** a connected account description exceeds the available width
+- **THEN** the name wraps onto additional lines and any status appears below it
+
+#### Scenario: Disconnect an account
+
+- **WHEN** a member can disconnect a connected account
+- **THEN** selecting Disconnect from that account’s More menu opens a confirmation dialog
 
 #### Scenario: Invalid account action
 
