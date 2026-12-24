@@ -10,7 +10,7 @@ import { clients, type Env } from './config.ts';
 import { fullMember, profile, key } from './membership.ts';
 import { syncClients } from '../scripts/clients.ts';
 import { migratedDatabase } from '../scripts/database.ts';
-import { validSession } from './auth.ts';
+import { makeAuth, validSession } from './auth.ts';
 
 const google = { providerId: 'google', accountId: 'g', displayName: 'Google', workspace: false, groups: ['students'] };
 const slack = { providerId: 'slack', accountId: 's', displayName: 'Slack', workspace: false, groups: ['coaches'] };
@@ -92,6 +92,23 @@ it.each(['{', 'null', '{"action":"login","provider":"unknown"}', '{"action":"unl
 		expect(response.status).toBe(400);
 	},
 );
+it.each(['openid-configuration', 'oauth-authorization-server'])('serves %s without querying D1', async (document) => {
+	const origin = 'http://localhost:5173';
+	const DB = { prepare: vi.fn(), batch: vi.fn(), exec: vi.fn() };
+	const response = await handle(new Request(origin + '/.well-known/' + document), {
+		BETTER_AUTH_SECRET: crypto.randomUUID(),
+		GOOGLE_CLIENT_ID: 'google',
+		GOOGLE_CLIENT_SECRET: 'test',
+		SLACK_CLIENT_ID: 'slack',
+		SLACK_CLIENT_SECRET: 'test',
+		DB,
+	} as unknown as Env);
+	expect(response.status).toBe(200);
+	expect(await response.json()).toMatchObject({ issuer: origin, jwks_uri: origin + '/api/auth/jwks' });
+	expect(DB.prepare).not.toHaveBeenCalled();
+	expect(DB.batch).not.toHaveBeenCalled();
+	expect(DB.exec).not.toHaveBeenCalled();
+});
 it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent refresh'])(
 	'authenticates a Slack member and stops renewal after %s',
 	async (reason) => {
@@ -140,6 +157,8 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 				readFileSync('db/migrations/0001.sql', 'utf8').trim().replaceAll('\n\n', '\n') + '\n' + syncClients(clients),
 			);
 			const origin = 'http://localhost:5173';
+			const context = await makeAuth(env, origin).$context;
+			await context.explicitSchemaCheck!();
 			const cookies = new Map<string, string>();
 			async function send(path: string, body?: URLSearchParams | string, headers: Record<string, string> = {}) {
 				const r = await handle(

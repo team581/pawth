@@ -10,6 +10,11 @@ Let first-party web applications authenticate members using a standard protocol.
 
 The service SHALL support registered confidential and public clients with exact callbacks and authorization code flow with S256 PKCE. It SHALL provide issuer discovery and public signing keys.
 
+#### Scenario: Issuer discovery
+
+- **WHEN** a client requests OpenID Connect or OAuth authorization server metadata
+- **THEN** the service returns the issuer and public signing key URL without querying D1
+
 #### Scenario: Unregistered destination
 
 - **WHEN** a client or redirect URI is unknown or a preview wildcard is requested

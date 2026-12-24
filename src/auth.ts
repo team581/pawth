@@ -83,6 +83,8 @@ export function makeAuth(env: Env, origin = issuer, request?: Pick<Request, 'hea
 		baseURL: origin,
 		secret: env.BETTER_AUTH_SECRET,
 		database: env.DB,
+		// Auth instances are request-scoped. Validate migrations in tests instead of inspecting D1 on each request.
+		advanced: { database: { validateSchema: false } },
 		disabledPaths: ['/token'],
 		session: {
 			expiresIn: 90 * day,
