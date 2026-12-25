@@ -19,7 +19,7 @@
 		"@googleapis/admin": "37.0.3",
 		"@hono/zod-validator": "^0.9.1",
 		"@ridemountainpig/svgl-react": "1.0.20",
-		"@sentry/cloudflare": "11.27.0",
+		"@sentry/cloudflare": "11.29.0",
 		"@stylexjs/stylex": "0.19.2",
 		"@tanstack/react-router": "1.171.0",
 		"@tanstack/react-start": "1.170.1",
