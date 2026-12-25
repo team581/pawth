@@ -14,7 +14,7 @@
 		"db:queries": "node scripts/queries.ts && reylo generate -g typescript db/queries --out db/queries.ts"
 	},
 	"dependencies": {
-		"@astryxdesign/core": "0.7.25",
+		"@astryxdesign/core": "0.7.35",
 		"@better-auth/oauth-provider": "1.7.30",
 		"@googleapis/admin": "37.0.3",
 		"@hono/zod-validator": "^0.9.1",
@@ -34,8 +34,8 @@
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
-		"@astryxdesign/build": "0.7.25",
-		"@astryxdesign/cli": "0.7.25",
+		"@astryxdesign/build": "0.7.35",
+		"@astryxdesign/cli": "0.7.35",
 		"@cloudflare/workers-types": "5.20261211.1",
 		"@fission-ai/openspec": "2.4.1",
 		"@stylexjs/babel-plugin": "0.19.2",
