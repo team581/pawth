@@ -28,6 +28,12 @@ export const clients: Client[] = [
 		development: true,
 	},
 	{
+		id: 'doglog',
+		name: 'DogLog Cloud',
+		redirectUris: ['https://api.doglog.studio/oauth/sso/581'],
+		secretHash: 'LLekr48NJoSztaSNMlS6JkMbxeO2AKK1t86JuXYDBGw',
+	},
+	{
 		id: 'fetch',
 		name: 'Fetch',
 		redirectUris: ['https://fetch.frc581.com/api/auth/callback/pawth'],

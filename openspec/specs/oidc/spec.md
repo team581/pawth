@@ -51,6 +51,13 @@ The service SHALL support registered confidential and public clients with exact 
 - **WHEN** a Team 581 member opens Fetch in production or on localhost
 - **THEN** Pawth allows sign-in regardless of group membership
 
+#### Scenario: DogLog Cloud team membership
+
+- **WHEN** a signed-in DogLog Cloud user joins Team 581 or renews membership through the confidential `doglog` client
+- **THEN** Pawth checks Team 581 eligibility without requiring a specific group
+- **AND** if eligible, Pawth issues a signed ID token with the same issuer and subject on authorization and refresh
+- **AND** DogLog Cloud manages personal sign-in independently
+
 ### Requirement: Student privacy
 
 The service SHALL issue a stable cross-application subject, display name and all configured effective groups. It SHALL omit email, email verification, picture and Google IDs from both ID tokens and UserInfo.

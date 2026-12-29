@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vite-plus/test';
 import { createLocalJWKSet, jwtVerify, generateKeyPair, exportPKCS8, exportJWK, SignJWT } from 'jose';
 import { hc, type InferRequestType } from 'hono/client';
 import { type Api, handle } from './api.ts';
-import { clients, type Env } from './config.ts';
+import { clients, issuer, type Env } from './config.ts';
 import { fullMember, profile, key } from './membership.ts';
 import { syncClients } from '../scripts/clients.ts';
 import { migratedDatabase } from '../scripts/database.ts';
@@ -48,7 +48,7 @@ it('enforces expiry even for active sessions', () => {
 	expect(validSession({ updatedAt: now, createdAt: now - 91 * 86400000, expiresAt: now + 86400000 })).toBe(false);
 	expect(validSession({ updatedAt: now, createdAt: now - 86400000, expiresAt: now - 1 })).toBe(false);
 });
-const client = {
+const fixture = {
 	id: 'fixture',
 	name: 'Fixture',
 	redirectUris: ['http://localhost:7777/callback'],
@@ -58,14 +58,14 @@ const client = {
 it('syncs client changes repeatedly and re-enables returning clients', () => {
 	using db = migratedDatabase(':memory:');
 	const rows = db.prepare('SELECT clientId, name, disabled FROM oauthClient ORDER BY clientId');
-	const other = { ...client, id: 'other' };
-	const renamed = { ...client, name: "Team's app" };
-	expect(() => syncClients([client, client])).toThrow('Duplicate client ID');
-	db.exec(syncClients([client, other]));
+	const other = { ...fixture, id: 'other' };
+	const renamed = { ...fixture, name: "Team's app" };
+	expect(() => syncClients([fixture, fixture])).toThrow('Duplicate client ID');
+	db.exec(syncClients([fixture, other]));
 	db.exec(syncClients([renamed]));
 	db.exec(syncClients([renamed]));
 	expect(rows.all()).toEqual([
-		{ clientId: client.id, name: renamed.name, disabled: 0 },
+		{ clientId: fixture.id, name: renamed.name, disabled: 0 },
 		{ clientId: other.id, name: other.name, disabled: 1 },
 	]);
 	db.exec(syncClients([]));
@@ -75,7 +75,7 @@ it('syncs client changes repeatedly and re-enables returning clients', () => {
 });
 it('separates development and registered HTTPS callbacks', () => {
 	for (const uri of ['http://localhost:5173/', 'https://*.example.org', 'http://example.org'])
-		expect(() => syncClients([{ ...client, development: false, redirectUris: [uri] }])).toThrow();
+		expect(() => syncClients([{ ...fixture, development: false, redirectUris: [uri] }])).toThrow();
 });
 it.each(['{', 'null', '{"action":"login","provider":"unknown"}', '{"action":"unlink"}', '{"action":"revoke","id":3}'])(
 	'rejects malformed account actions before accessing a session (%s)',
@@ -109,9 +109,14 @@ it.each(['openid-configuration', 'oauth-authorization-server'])('serves %s witho
 	expect(DB.batch).not.toHaveBeenCalled();
 	expect(DB.exec).not.toHaveBeenCalled();
 });
-it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent refresh'])(
-	'authenticates a Slack member and stops renewal after %s',
-	async (reason) => {
+it.each([
+	{ reason: 'logout', client: fixture, identities: true },
+	{ reason: 'membership removal', client: clients.find((c) => c.id === 'doglog')!, identities: false },
+	{ reason: 'malformed cached groups', client: fixture, identities: false },
+	{ reason: 'concurrent refresh', client: fixture, identities: false },
+])(
+	'authenticates a Slack member for $client.id and stops renewal after $reason',
+	async ({ reason, client, identities }) => {
 		const mf = new Miniflare({
 			workers: [
 				{
@@ -128,13 +133,17 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 				},
 			],
 		});
-		const confidential = reason === 'logout';
+		const confidential = identities || client !== fixture;
 		const secret = crypto.randomUUID();
-		clients.push({
-			...client,
-			secretHash: confidential ? createHash('sha256').update(secret).digest('base64url') : undefined,
-		});
+		clients.push(fixture);
+		const registrations = clients.map((c) =>
+			c === client && confidential ? { ...c, secretHash: createHash('sha256').update(secret).digest('base64url') } : c,
+		);
 		try {
+			if (client !== fixture) {
+				expect(client).toHaveProperty('secretHash', expect.any(String));
+				expect(client.redirectUris).toEqual(['https://api.doglog.studio/oauth/sso/581']);
+			}
 			const DB = (await mf.getD1Database('DB')) as unknown as D1Database;
 			const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true });
 			const env = {
@@ -154,9 +163,11 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 				SLACK_COACHES_CHANNEL: 'C',
 			} satisfies Env;
 			await DB.exec(
-				readFileSync('db/migrations/0001.sql', 'utf8').trim().replaceAll('\n\n', '\n') + '\n' + syncClients(clients),
+				readFileSync('db/migrations/0001.sql', 'utf8').trim().replaceAll('\n\n', '\n') +
+					'\n' +
+					syncClients(registrations),
 			);
-			const origin = 'http://localhost:5173';
+			const origin = client === fixture ? 'http://localhost:5173' : issuer;
 			const context = await makeAuth(env, origin).$context;
 			await context.explicitSchemaCheck!();
 			const cookies = new Map<string, string>();
@@ -211,7 +222,7 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 			const verifier = 'x'.repeat(56);
 			const params = new URLSearchParams({
 				response_type: 'code',
-				scope: 'openid offline_access' + (confidential ? ' identities' : ''),
+				scope: 'openid offline_access' + (identities ? ' identities' : ''),
 				client_id: client.id,
 				redirect_uri: client.redirectUris[0]!,
 				code_challenge_method: 'S256',
@@ -316,16 +327,18 @@ it.each(['logout', 'membership removal', 'malformed cached groups', 'concurrent 
 			const { payload } = await jwtVerify(t.id_token, createLocalJWKSet(jwks), { issuer: origin, audience: client.id });
 			expect(payload.nonce).toBe('test-nonce');
 			expect(payload.groups).toEqual(['coaches']);
-			expect(payload.slack_id).toBe(confidential ? 's' : undefined);
+			expect(payload.slack_id).toBe(identities ? 's' : undefined);
 			for (const k of ['email', 'email_verified', 'picture', 'google_ids']) expect(payload).not.toHaveProperty(k);
 			expect(
 				await (await send(endpoint + 'userinfo', undefined, { authorization: 'Bearer ' + t.access_token })).json(),
-			).toEqual({ sub: payload.sub, name: 'Sam', groups: ['coaches'], ...(confidential ? { slack_id: 's' } : {}) });
+			).toEqual({ sub: payload.sub, name: 'Sam', groups: ['coaches'], ...(identities ? { slack_id: 's' } : {}) });
 			await saveMembership.run(DB, { identity: key(slack), groups: '[]', checked: Date.now() });
 			const refreshed = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token });
 			expect(refreshed.status).toBe(200);
 			const next = (await refreshed.json()) as { refresh_token: string; id_token: string };
-			expect((await jwtVerify(next.id_token, createLocalJWKSet(jwks))).payload.groups).toEqual([]);
+			expect(payload.sub).toBeTruthy();
+			const renewed = await jwtVerify(next.id_token, createLocalJWKSet(jwks), { issuer: origin, audience: client.id });
+			expect(renewed.payload).toMatchObject({ sub: payload.sub, groups: [] });
 			if (reason === 'concurrent refresh') {
 				const refresh = () => token({ grant_type: 'refresh_token', refresh_token: next.refresh_token });
 				const responses = await Promise.all([refresh(), refresh()]);
