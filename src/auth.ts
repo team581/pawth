@@ -36,9 +36,17 @@ export async function accounts(env: Env, userId: string) {
 	return Promise.all(
 		rows.map(async (row) => {
 			const account = { ...row, displayName: row.displayName ?? '', workspace: row.workspace === 1 };
-			return Object.assign(account, { groups: await membership(env, account).catch(() => null) });
+			// An unavailable account grants nothing for now, but unlike an ineligible one it must not end a session.
+			return membership(env, account).then(
+				(groups) => Object.assign(account, { groups, unavailable: false }),
+				() => Object.assign(account, { groups: null, unavailable: true }),
+			);
 		}),
 	);
+}
+/** Whether the session's own account couldn't be checked, so nothing is known about its eligibility. */
+export function sourceUnavailable(linked: Awaited<ReturnType<typeof accounts>>, source: string) {
+	return linked.some((a) => a.unavailable && key(a) === source);
 }
 async function digest(value: string) {
 	return base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))));
@@ -61,6 +69,8 @@ export function makeAuth(env: Env, origin = issuer, request?: Pick<Request, 'hea
 		const session = await getSession.run(env.DB, { id: sid, userId });
 		if (!session?.source || !validSession(session)) deny();
 		const linked = await accounts(env, userId);
+		if (sourceUnavailable(linked, session.source))
+			throw new APIError('SERVICE_UNAVAILABLE', { message: 'Membership cannot be checked. Try again shortly.' });
 		if (!profile(linked, session.source)) {
 			await deleteSession.run(env.DB, { id: sid });
 			deny();
@@ -184,6 +194,9 @@ export function makeAuth(env: Env, origin = issuer, request?: Pick<Request, 'hea
 					clients.some((c) => c.development && c.redirectUris.includes(url.href)),
 				accessTokenExpiresIn: 600,
 				idTokenExpiresIn: 600,
+				// A phone can lose the reply to a refresh. Repeating it soon after returns the same tokens. Any later reuse
+				// is treated as theft and revokes the member's grants for that app on every device.
+				refreshTokenReuseInterval: 300,
 				customTokenResponseFields: async ({ user, verificationValue, metadata, scopes }) => {
 					if (!user || !scopes.includes('openid')) deny();
 					const client = clients.find((c) => c.id === metadata?.['app']);

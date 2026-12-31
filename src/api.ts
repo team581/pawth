@@ -15,7 +15,7 @@ import {
 	unlinkAccount,
 } from '../db/queries.ts';
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from '@better-auth/oauth-provider';
-import { accounts, makeAuth, recordActivity, validSession } from './auth.ts';
+import { accounts, makeAuth, recordActivity, sourceUnavailable, validSession } from './auth.ts';
 import { clients, type Env, issuer } from './config.ts';
 import { key, profile } from './membership.ts';
 
@@ -106,6 +106,7 @@ async function protocol(c: Context<ApiEnv>) {
 			if (existing) {
 				const { session } = existing;
 				const linked = await accounts(env, session.userId);
+				if (validSession(session) && sourceUnavailable(linked, session.source ?? '')) return error(503);
 				if (!validSession(session) || !profile(linked, session.source ?? '')) {
 					await deleteSession.run(env.DB, { id: session.id });
 					return Response.redirect(url.toString(), 303);
@@ -141,6 +142,8 @@ async function currentAccount(c: Context<ApiEnv>) {
 	if (!existing) return null;
 	const { session } = existing;
 	const list = await accounts(env, session.userId);
+	if (validSession(session) && sourceUnavailable(list, session.source ?? ''))
+		throw new HTTPException(503, { res: error(503) });
 	const info = profile(list, session.source ?? '');
 	if (!info || !validSession(session)) {
 		await deleteSession.run(env.DB, { id: session.id });

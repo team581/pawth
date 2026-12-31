@@ -114,8 +114,10 @@ it.each([
 	{ reason: 'membership removal', client: clients.find((c) => c.id === 'doglog')!, identities: false },
 	{ reason: 'malformed cached groups', client: fixture, identities: false },
 	{ reason: 'concurrent refresh', client: fixture, identities: false },
+	{ reason: 'lost refresh reply', client: fixture, identities: false },
+	{ reason: 'unavailable membership', client: fixture, identities: false },
 ])(
-	'authenticates a Slack member for $client.id and stops renewal after $reason',
+	'authenticates a Slack member for $client.id and handles renewal after $reason',
 	async ({ reason, client, identities }) => {
 		const mf = new Miniflare({
 			workers: [
@@ -187,6 +189,7 @@ it.each([
 				return r;
 			}
 			let idToken = '';
+			let slackDown = false;
 			vi.stubGlobal('fetch', async (input: Request | string) => {
 				const url = new URL(typeof input === 'string' ? input : (input.url ?? String(input)));
 				const replies: Record<string, unknown> = {
@@ -216,6 +219,7 @@ it.each([
 					},
 					'/api/conversations.members': { ok: true, members: ['s'] },
 				};
+				if (slackDown && url.pathname.startsWith('/api/')) return new Response(null, { status: 500 });
 				if (!replies[url.pathname]) throw Error(url.pathname);
 				return Response.json(replies[url.pathname]);
 			});
@@ -341,8 +345,39 @@ it.each([
 			expect(renewed.payload).toMatchObject({ sub: payload.sub, groups: [] });
 			if (reason === 'concurrent refresh') {
 				const refresh = () => token({ grant_type: 'refresh_token', refresh_token: next.refresh_token });
-				const responses = await Promise.all([refresh(), refresh()]);
-				expect(responses.filter((r) => r.ok)).toHaveLength(1);
+				const responses = (await Promise.all([refresh(), refresh()])).filter((r) => r.ok);
+				expect(responses.length).toBeGreaterThan(0);
+				const tokens = await Promise.all(responses.map(async (r) => ((await r.json()) as typeof next).refresh_token));
+				expect(new Set(tokens).size).toBe(1);
+				expect((await token({ grant_type: 'refresh_token', refresh_token: tokens[0]! })).ok).toBe(true);
+				return;
+			}
+			if (reason === 'lost refresh reply') {
+				const repeated = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token });
+				expect(repeated.status).toBe(200);
+				expect(await repeated.json()).toMatchObject({ refresh_token: next.refresh_token, id_token: next.id_token });
+				const later = await token({ grant_type: 'refresh_token', refresh_token: next.refresh_token });
+				expect(later.status).toBe(200);
+				const { refresh_token: latest } = (await later.json()) as typeof next;
+				await DB.prepare('UPDATE oauthRefreshToken SET rotationReplayExpiresAt = ? WHERE rotatedAt IS NOT NULL')
+					.bind(new Date(Date.now() - 1000).toISOString())
+					.run();
+				expect((await token({ grant_type: 'refresh_token', refresh_token: next.refresh_token })).status).toBe(400);
+				expect((await token({ grant_type: 'refresh_token', refresh_token: latest })).status).toBe(400);
+				return;
+			}
+			if (reason === 'unavailable membership') {
+				const cached = (checked: number, groups: string | null = '[]') =>
+					saveMembership.run(DB, { identity: key(slack), groups, checked });
+				await cached(0);
+				slackDown = true;
+				const refresh = () => token({ grant_type: 'refresh_token', refresh_token: next.refresh_token });
+				expect((await refresh()).status).toBe(503);
+				expect((await api.$get()).status).toBe(503);
+				expect((await send(endpoint + 'authorize?' + params)).status).toBe(503);
+				slackDown = false;
+				expect((await refresh()).status).toBe(200);
+				expect(await (await api.$get()).json()).toMatchObject({ name: 'Sam' });
 				return;
 			}
 			if (reason === 'membership removal' || reason === 'malformed cached groups') {

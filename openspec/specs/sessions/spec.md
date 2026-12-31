@@ -29,3 +29,17 @@ Applications SHALL be able to sign out locally without ending central sign-in. T
 
 - **WHEN** a user signs out everywhere
 - **THEN** all central sessions and refresh grants are revoked and already issued signed tokens expire normally
+
+### Requirement: Refresh retries
+
+The service SHALL let an application repeat a refresh request whose reply was lost, for five minutes after the first.
+
+#### Scenario: Lost reply
+
+- **WHEN** an application repeats a refresh request within five minutes
+- **THEN** it receives the same tokens again and the grant continues
+
+#### Scenario: Later reuse
+
+- **WHEN** a spent refresh token is used after that
+- **THEN** the service refuses it and revokes the member's grants for that application
