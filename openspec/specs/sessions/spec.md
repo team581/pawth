@@ -27,5 +27,19 @@ Applications SHALL be able to sign out locally without ending central sign-in. T
 
 #### Scenario: Global sign-out
 
-- **WHEN** a user signs out everywhere
+- **WHEN** a user with a valid session signs out everywhere, even during a membership outage
 - **THEN** all central sessions and refresh grants are revoked and already issued signed tokens expire normally
+
+### Requirement: Refresh retries
+
+The service SHALL accept matching retries for 60 seconds after rotating a refresh token.
+
+#### Scenario: Lost reply
+
+- **WHEN** an application repeats a refresh request within 60 seconds
+- **THEN** it receives the same tokens again and the grant continues
+
+#### Scenario: Later reuse
+
+- **WHEN** a spent refresh token is used after that
+- **THEN** the service refuses it and revokes the member's grants for that application

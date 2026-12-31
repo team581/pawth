@@ -47,3 +47,4 @@ Membership information SHALL be resolved on demand and reused for at most five m
 
 - **WHEN** previously cached eligibility expires and its source is unavailable
 - **THEN** that identity cannot grant access or permissions until eligibility can be verified
+- **AND** sessions established with that identity are kept, and requests that depend on it receive a temporary error

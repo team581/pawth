@@ -25,6 +25,11 @@ The root page SHALL offer Slack and Google sign-in when signed out and account m
 - **WHEN** a returning member visits the portal
 - **THEN** they can view their name, groups, connected accounts and active sessions, switch accounts, manage connections and end sessions
 
+#### Scenario: Membership check unavailable
+
+- **WHEN** the portal cannot verify membership for a valid session
+- **THEN** it hides account details and offers sign-out everywhere
+
 #### Scenario: Returning after ten minutes
 
 - **WHEN** a valid session is at least ten minutes old
