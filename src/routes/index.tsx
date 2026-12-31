@@ -46,6 +46,7 @@ function Brand({ provider }: { provider: string }) {
 function Portal() {
 	const [account, setAccount] = useState<Account | null>();
 	const [query, setQuery] = useState(new URLSearchParams());
+	const [unavailable, setUnavailable] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [disconnect, setDisconnect] = useState<Account['accounts'][number]>();
 	const [error, setError] = useState('');
@@ -54,8 +55,15 @@ function Portal() {
 		accountApi
 			.$get()
 			.then(async (r) => {
+				const data = await r.json();
+				if (data && 'error' in data) {
+					if (r.status !== 503 || data.error !== 'membership_unavailable') throw Error();
+					setUnavailable(true);
+					setAccount(null);
+					return;
+				}
 				if (!r.ok) throw Error();
-				setAccount(await r.json());
+				setAccount(data);
 			})
 			.catch(() => {
 				setError('Could not load your account. Refresh the page to try again.');
@@ -86,6 +94,15 @@ function Portal() {
 				: query.has('denied')
 					? "You don't have access to that app. Check your connected accounts and groups."
 					: '');
+	const logout = (
+		<Button
+			label="Sign out everywhere"
+			icon={<LogOut />}
+			variant="secondary"
+			isDisabled={busy}
+			onClick={() => act({ action: 'logout' })}
+		/>
+	);
 	const logo = <img src="/team-581.svg" width={signingIn ? 76 : 56} height={signingIn ? 76 : 56} alt="" />;
 	return (
 		<VStack as="main" minHeight="100svh" hAlign="center" vAlign="center" padding={signingIn ? 3 : 0}>
@@ -103,10 +120,12 @@ function Portal() {
 						{signingIn ? (
 							<VStack gap={1} hAlign="center">
 								<Heading level={2} accessibilityLevel={1}>
-									Sign in
+									{unavailable ? 'Membership check unavailable' : 'Sign in'}
 								</Heading>
 								<Text as="p" type="body" size="sm" justify="center" textWrap="balance" color="secondary">
-									Use your Slack or Google account to access Team 581 apps.
+									{unavailable
+										? "You're still signed in. Refresh the page to try again."
+										: 'Use your Slack or Google account to access Team 581 apps.'}
 								</Text>
 							</VStack>
 						) : (
@@ -126,6 +145,8 @@ function Portal() {
 								<Spinner />
 								<Text color="secondary">Checking your session…</Text>
 							</HStack>
+						) : unavailable ? (
+							logout
 						) : signingIn ? (
 							<VStack gap={3}>
 								{providers.map((provider) => (
@@ -244,13 +265,7 @@ function Portal() {
 								<Section variant="transparent" paddingBlock={3} paddingInline={4} dividers={['top']}>
 									<HStack as="footer" vAlign="center" hAlign="between" wrap="wrap" gap={2}>
 										<Link href="/?switch=1">Switch account</Link>
-										<Button
-											label="Sign out everywhere"
-											icon={<LogOut />}
-											variant="secondary"
-											isDisabled={busy}
-											onClick={() => act({ action: 'logout' })}
-										/>
+										{logout}
 									</HStack>
 								</Section>
 								{disconnect && (

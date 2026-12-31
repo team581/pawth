@@ -36,7 +36,6 @@ export async function accounts(env: Env, userId: string) {
 	return Promise.all(
 		rows.map(async (row) => {
 			const account = { ...row, displayName: row.displayName ?? '', workspace: row.workspace === 1 };
-			// An unavailable account grants nothing for now, but unlike an ineligible one it must not end a session.
 			return membership(env, account).then(
 				(groups) => Object.assign(account, { groups, unavailable: false }),
 				() => Object.assign(account, { groups: null, unavailable: true }),
@@ -44,7 +43,6 @@ export async function accounts(env: Env, userId: string) {
 		}),
 	);
 }
-/** Whether the session's own account couldn't be checked, so nothing is known about its eligibility. */
 export function sourceUnavailable(linked: Awaited<ReturnType<typeof accounts>>, source: string) {
 	return linked.some((a) => a.unavailable && key(a) === source);
 }
@@ -196,7 +194,7 @@ export function makeAuth(env: Env, origin = issuer, request?: Pick<Request, 'hea
 				idTokenExpiresIn: 600,
 				// A phone can lose the reply to a refresh. Repeating it soon after returns the same tokens. Any later reuse
 				// is treated as theft and revokes the member's grants for that app on every device.
-				refreshTokenReuseInterval: 300,
+				refreshTokenReuseInterval: 60,
 				customTokenResponseFields: async ({ user, verificationValue, metadata, scopes }) => {
 					if (!user || !scopes.includes('openid')) deny();
 					const client = clients.find((c) => c.id === metadata?.['app']);

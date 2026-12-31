@@ -373,11 +373,20 @@ it.each([
 				slackDown = true;
 				const refresh = () => token({ grant_type: 'refresh_token', refresh_token: next.refresh_token });
 				expect((await refresh()).status).toBe(503);
-				expect((await api.$get()).status).toBe(503);
+				const unavailable = await api.$get();
+				expect(unavailable.status).toBe(503);
+				expect(await unavailable.json()).toMatchObject({ error: 'membership_unavailable' });
 				expect((await send(endpoint + 'authorize?' + params)).status).toBe(503);
 				slackDown = false;
-				expect((await refresh()).status).toBe(200);
+				const recovered = await refresh();
+				expect(recovered.status).toBe(200);
+				const latest = (await recovered.json()) as typeof next;
 				expect(await (await api.$get()).json()).toMatchObject({ name: 'Sam' });
+				await cached(0);
+				slackDown = true;
+				expect((await api.$post({ json: { action: 'logout' } })).ok).toBe(true);
+				expect(await (await api.$get()).json()).toBeNull();
+				expect((await token({ grant_type: 'refresh_token', refresh_token: latest.refresh_token })).status).toBe(400);
 				return;
 			}
 			if (reason === 'membership removal' || reason === 'malformed cached groups') {

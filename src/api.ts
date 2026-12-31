@@ -142,8 +142,7 @@ async function currentAccount(c: Context<ApiEnv>) {
 	if (!existing) return null;
 	const { session } = existing;
 	const list = await accounts(env, session.userId);
-	if (validSession(session) && sourceUnavailable(list, session.source ?? ''))
-		throw new HTTPException(503, { res: error(503) });
+	if (validSession(session) && sourceUnavailable(list, session.source ?? '')) return 'membership_unavailable' as const;
 	const info = profile(list, session.source ?? '');
 	if (!info || !validSession(session)) {
 		await deleteSession.run(env.DB, { id: session.id });
@@ -158,6 +157,7 @@ async function currentAccount(c: Context<ApiEnv>) {
 const routes = app
 	.get('/api/account', async (c) => {
 		const account = await currentAccount(c);
+		if (account === 'membership_unavailable') return c.json({ error: account }, 503);
 		if (!account) return c.json(null);
 		const { session, list, info } = account;
 		let fresh = account.fresh;
@@ -229,11 +229,10 @@ const routes = app
 				});
 			}
 
-			const account = await currentAccount(c);
-			if (!account) return c.json({ error: 'Access denied' }, 401);
-			const { session, list, fresh } = account;
 			if (body.action === 'logout') {
-				const { userId } = session;
+				const existing = await auth.api.getSession({ headers, query: { disableRefresh: true } });
+				if (!existing || !validSession(existing.session)) return c.json({ error: 'Access denied' }, 401);
+				const { userId } = existing.session;
 				await batch(env.DB, [
 					deleteRefreshTokens.bindParams({ userId }),
 					deleteAccessTokens.bindParams({ userId }),
@@ -241,6 +240,11 @@ const routes = app
 				]);
 				return post('sign-out', {});
 			}
+
+			const account = await currentAccount(c);
+			if (account === 'membership_unavailable') return c.json({ error: account }, 503);
+			if (!account) return c.json({ error: 'Access denied' }, 401);
+			const { session, list, fresh } = account;
 			if (body.action === 'revoke') {
 				await revokeSession.run(env.DB, { id: body.id, userId: session.userId });
 				return c.json({ success: true } as const);
